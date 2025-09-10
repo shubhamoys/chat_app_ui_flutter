@@ -1,0 +1,499 @@
+import 'dart:async';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import '../../data/models/friend_request_dto.dart';
+import '../../../profile/data/models/update_profile_dto.dart';
+import '../../../../shared/models/models.dart';
+import '../../../../core/services/api_client.dart';
+import '../../../../core/services/storage_service.dart';
+import '../../../../core/services/websocket_service.dart';
+import '../../../../core/services/notification_service.dart';
+import '../../../auth/domain/providers/auth_provider.dart';
+
+part 'friends_provider.g.dart';
+
+enum FriendsLoadingState {
+  idle,
+  loading,
+  refreshing,
+  searching,
+  sendingRequest,
+  updatingRequest,
+  error,
+}
+
+class FriendsState {
+  final List<User> friends;
+  final List<FriendRequest> sentRequests;
+  final List<FriendRequest> receivedRequests;
+  final List<User> searchResults;
+  final FriendsLoadingState loadingState;
+  final String? error;
+
+  const FriendsState({
+    this.friends = const [],
+    this.sentRequests = const [],
+    this.receivedRequests = const [],
+    this.searchResults = const [],
+    this.loadingState = FriendsLoadingState.idle,
+    this.error,
+  });
+
+  FriendsState copyWith({
+    List<User>? friends,
+    List<FriendRequest>? sentRequests,
+    List<FriendRequest>? receivedRequests,
+    List<User>? searchResults,
+    FriendsLoadingState? loadingState,
+    String? error,
+  }) {
+    return FriendsState(
+      friends: friends ?? this.friends,
+      sentRequests: sentRequests ?? this.sentRequests,
+      receivedRequests: receivedRequests ?? this.receivedRequests,
+      searchResults: searchResults ?? this.searchResults,
+      loadingState: loadingState ?? this.loadingState,
+      error: error ?? this.error,
+    );
+  }
+
+  int get totalPendingRequests => receivedRequests.where((r) => r.isPending).length;
+
+  @override
+  String toString() {
+    return 'FriendsState(friends: ${friends.length}, sent: ${sentRequests.length}, received: ${receivedRequests.length}, loadingState: $loadingState)';
+  }
+}
+
+@riverpod
+class FriendsNotifier extends _$FriendsNotifier {
+  late final ApiService _apiService;
+  late final StorageService _storageService;
+  late final WebSocketService _webSocketService;
+  late final NotificationService _notificationService;
+  
+  StreamSubscription? _friendStatusChangeSubscription;
+
+  @override
+  FriendsState build() {
+    _apiService = ApiService.instance;
+    _storageService = StorageService.instance;
+    _webSocketService = WebSocketService.instance;
+    _notificationService = NotificationService.instance;
+
+    _setupWebSocketListeners();
+    _loadCachedData();
+
+    return const FriendsState();
+  }
+
+  void _setupWebSocketListeners() {
+    // Listen for friend status changes (online/offline, new requests)
+    _friendStatusChangeSubscription = _webSocketService.friendStatusChangeStream.listen((data) {
+      _handleFriendStatusChange(data);
+    });
+  }
+
+  void _loadCachedData() {
+    // Load cached friends
+    final cachedFriends = _storageService.getCachedFriends();
+    if (cachedFriends != null && cachedFriends.isNotEmpty) {
+      state = state.copyWith(friends: cachedFriends);
+    }
+
+    // Load cached friend requests
+    final cachedRequests = _storageService.getCachedFriendRequests();
+    if (cachedRequests != null && cachedRequests.isNotEmpty) {
+      final currentUser = ref.read(currentUserProvider);
+      if (currentUser != null) {
+        final sent = cachedRequests.where((r) => r.isSentBy(currentUser.id)).toList();
+        final received = cachedRequests.where((r) => r.isReceivedBy(currentUser.id)).toList();
+        
+        state = state.copyWith(
+          sentRequests: sent,
+          receivedRequests: received,
+        );
+      }
+    }
+  }
+
+  // Load friends list
+  Future<void> loadFriends({bool refresh = false}) async {
+    if (refresh) {
+      state = state.copyWith(loadingState: FriendsLoadingState.refreshing);
+    } else {
+      state = state.copyWith(loadingState: FriendsLoadingState.loading);
+    }
+
+    try {
+      final response = await _apiService.client.getFriends({
+        'populate': 'user',
+        'limit': '100',
+        'sort': 'name',
+      });
+
+      if (response.success && response.data != null) {
+        final friendsList = response.getDataList<User>('friends', User.fromJson);
+        
+        if (friendsList != null) {
+          state = state.copyWith(
+            friends: friendsList,
+            loadingState: FriendsLoadingState.idle,
+          );
+
+          // Cache friends
+          await _storageService.saveFriends(friendsList);
+        }
+      } else {
+        state = state.copyWith(
+          loadingState: FriendsLoadingState.error,
+          error: response.message,
+        );
+      }
+    } catch (e) {
+      state = state.copyWith(
+        loadingState: FriendsLoadingState.error,
+        error: 'Failed to load friends: $e',
+      );
+    }
+  }
+
+  // Load friend requests
+  Future<void> loadFriendRequests({bool refresh = false}) async {
+    if (refresh) {
+      state = state.copyWith(loadingState: FriendsLoadingState.refreshing);
+    } else {
+      state = state.copyWith(loadingState: FriendsLoadingState.loading);
+    }
+
+    try {
+      final currentUser = ref.read(currentUserProvider);
+      if (currentUser == null) return;
+
+      // Load sent requests
+      final sentResponse = await _apiService.client.getFriendRequests({
+        'type': 'sent',
+        'populate': 'to',
+        'limit': '50',
+        'sort': 'newest',
+      });
+
+      // Load received requests
+      final receivedResponse = await _apiService.client.getFriendRequests({
+        'type': 'received',
+        'populate': 'from',
+        'limit': '50',
+        'sort': 'newest',
+      });
+
+      List<FriendRequest> sent = [];
+      List<FriendRequest> received = [];
+
+      if (sentResponse.success && sentResponse.data != null) {
+        final sentList = sentResponse.getDataList<FriendRequest>('friendRequests', FriendRequest.fromJson);
+        if (sentList != null) sent = sentList;
+      }
+
+      if (receivedResponse.success && receivedResponse.data != null) {
+        final receivedList = receivedResponse.getDataList<FriendRequest>('friendRequests', FriendRequest.fromJson);
+        if (receivedList != null) received = receivedList;
+      }
+
+      state = state.copyWith(
+        sentRequests: sent,
+        receivedRequests: received,
+        loadingState: FriendsLoadingState.idle,
+      );
+
+      // Cache all requests
+      final allRequests = [...sent, ...received];
+      await _storageService.saveFriendRequests(allRequests);
+
+    } catch (e) {
+      state = state.copyWith(
+        loadingState: FriendsLoadingState.error,
+        error: 'Failed to load friend requests: $e',
+      );
+    }
+  }
+
+  // Search users
+  Future<void> searchUsers(String query) async {
+    if (query.trim().isEmpty) {
+      state = state.copyWith(searchResults: []);
+      return;
+    }
+
+    state = state.copyWith(loadingState: FriendsLoadingState.searching);
+
+    try {
+      final currentUser = ref.read(currentUserProvider);
+      final response = await _apiService.client.searchUsers({
+        'search': query.trim(),
+        'excludeUserId': currentUser?.id ?? '',
+        'limit': '20',
+      });
+
+      if (response.success && response.data != null) {
+        final usersList = response.getDataList<User>('users', User.fromJson);
+        
+        state = state.copyWith(
+          searchResults: usersList ?? [],
+          loadingState: FriendsLoadingState.idle,
+        );
+      } else {
+        state = state.copyWith(
+          searchResults: [],
+          loadingState: FriendsLoadingState.error,
+          error: response.message,
+        );
+      }
+    } catch (e) {
+      state = state.copyWith(
+        searchResults: [],
+        loadingState: FriendsLoadingState.error,
+        error: 'Failed to search users: $e',
+      );
+    }
+  }
+
+  // Clear search results
+  void clearSearchResults() {
+    state = state.copyWith(searchResults: []);
+  }
+
+  // Send friend request
+  Future<bool> sendFriendRequest(String toUserId) async {
+    state = state.copyWith(loadingState: FriendsLoadingState.sendingRequest);
+
+    try {
+      final sendFriendRequestDto = SendFriendRequestDto(toUserId: toUserId);
+      final response = await _apiService.client.sendFriendRequest(sendFriendRequestDto);
+
+      if (response.success && response.data != null) {
+        // Add to sent requests
+        final newRequest = response.getData<FriendRequest>('friendRequest', FriendRequest.fromJson);
+        if (newRequest != null) {
+          final updatedSentRequests = [...state.sentRequests, newRequest];
+          state = state.copyWith(
+            sentRequests: updatedSentRequests,
+            loadingState: FriendsLoadingState.idle,
+          );
+
+          // Update cache
+          final allRequests = [...updatedSentRequests, ...state.receivedRequests];
+          await _storageService.saveFriendRequests(allRequests);
+        }
+
+        await _notificationService.showSuccess('Friend request sent!');
+        return true;
+      } else {
+        await _notificationService.showError(response.message);
+        state = state.copyWith(
+          loadingState: FriendsLoadingState.error,
+          error: response.message,
+        );
+        return false;
+      }
+    } catch (e) {
+      await _notificationService.showError('Failed to send friend request');
+      state = state.copyWith(
+        loadingState: FriendsLoadingState.error,
+        error: 'Failed to send friend request: $e',
+      );
+      return false;
+    }
+  }
+
+  // Accept/Reject friend request
+  Future<bool> updateFriendRequest(String requestId, FriendRequestAction action) async {
+    state = state.copyWith(loadingState: FriendsLoadingState.updatingRequest);
+
+    try {
+      final updateDto = UpdateFriendRequestDto(status: action);
+      final response = await _apiService.client.updateFriendRequest(requestId, updateDto);
+
+      if (response.success) {
+        // Update the request in received requests
+        final updatedReceived = state.receivedRequests.map((request) {
+          if (request.id == requestId) {
+            return request.copyWith(
+              status: action == FriendRequestAction.accepted 
+                  ? FriendRequestStatus.accepted 
+                  : FriendRequestStatus.rejected,
+            );
+          }
+          return request;
+        }).toList();
+
+        state = state.copyWith(
+          receivedRequests: updatedReceived,
+          loadingState: FriendsLoadingState.idle,
+        );
+
+        // If accepted, refresh friends list
+        if (action == FriendRequestAction.accepted) {
+          await loadFriends(refresh: true);
+          await _notificationService.showSuccess('Friend request accepted!');
+        } else {
+          await _notificationService.showInfo('Friend request declined');
+        }
+
+        // Update cache
+        final allRequests = [...state.sentRequests, ...updatedReceived];
+        await _storageService.saveFriendRequests(allRequests);
+
+        return true;
+      } else {
+        await _notificationService.showError(response.message);
+        state = state.copyWith(
+          loadingState: FriendsLoadingState.error,
+          error: response.message,
+        );
+        return false;
+      }
+    } catch (e) {
+      await _notificationService.showError('Failed to update friend request');
+      state = state.copyWith(
+        loadingState: FriendsLoadingState.error,
+        error: 'Failed to update friend request: $e',
+      );
+      return false;
+    }
+  }
+
+  // Check if user is already a friend
+  bool isFriend(String userId) {
+    return state.friends.any((friend) => friend.id == userId);
+  }
+
+  // Check if friend request already sent
+  bool hasRequestSent(String userId) {
+    return state.sentRequests.any((request) => 
+        request.toUserId == userId && request.isPending);
+  }
+
+  // Check if friend request received from user
+  bool hasRequestReceived(String userId) {
+    return state.receivedRequests.any((request) => 
+        request.fromUserId == userId && request.isPending);
+  }
+
+  // Handle friend status changes from WebSocket
+  void _handleFriendStatusChange(Map<String, dynamic> data) {
+    final type = data['type'] as String?;
+    
+    if (type == 'friend_request') {
+      // New friend request received
+      _handleNewFriendRequest(data);
+    } else if (type == 'friend_request_accepted') {
+      // Friend request accepted
+      _handleFriendRequestAccepted(data);
+    } else if (type == 'user_online' || type == 'user_offline') {
+      // Friend online status changed
+      _handleFriendOnlineStatusChange(data);
+    }
+  }
+
+  void _handleNewFriendRequest(Map<String, dynamic> data) {
+    try {
+      final requestData = data['friendRequest'] as Map<String, dynamic>?;
+      if (requestData != null) {
+        final friendRequest = FriendRequest.fromJson(requestData);
+        
+        final updatedReceived = [...state.receivedRequests, friendRequest];
+        state = state.copyWith(receivedRequests: updatedReceived);
+
+        // Update cache
+        final allRequests = [...state.sentRequests, ...updatedReceived];
+        _storageService.saveFriendRequests(allRequests);
+
+        _notificationService.showInfo('New friend request from ${friendRequest.fromUserName}');
+      }
+    } catch (e) {
+      print('[Friends] Error handling new friend request: $e');
+    }
+  }
+
+  void _handleFriendRequestAccepted(Map<String, dynamic> data) {
+    final requestId = data['requestId'] as String?;
+    if (requestId != null) {
+      // Update sent requests
+      final updatedSent = state.sentRequests.map((request) {
+        if (request.id == requestId) {
+          return request.copyWith(status: FriendRequestStatus.accepted);
+        }
+        return request;
+      }).toList();
+
+      state = state.copyWith(sentRequests: updatedSent);
+      
+      // Refresh friends list
+      loadFriends(refresh: true);
+      _notificationService.showSuccess('Your friend request was accepted!');
+    }
+  }
+
+  void _handleFriendOnlineStatusChange(Map<String, dynamic> data) {
+    final userId = data['userId'] as String?;
+    final isOnline = data['isOnline'] as bool?;
+    
+    if (userId != null && isOnline != null) {
+      // Update friend's online status
+      final updatedFriends = state.friends.map((friend) {
+        if (friend.id == userId) {
+          return friend.copyWith(isOnline: isOnline);
+        }
+        return friend;
+      }).toList();
+
+      state = state.copyWith(friends: updatedFriends);
+      
+      // Update cache
+      _storageService.saveFriends(updatedFriends);
+    }
+  }
+
+  // Clear error state
+  void clearError() {
+    if (state.loadingState == FriendsLoadingState.error) {
+      state = state.copyWith(
+        loadingState: FriendsLoadingState.idle,
+        error: null,
+      );
+    }
+  }
+
+  void disposeListeners() {
+    _friendStatusChangeSubscription?.cancel();
+  }
+}
+
+// Provider
+final friendsProvider = friendsNotifierProvider;
+
+// Convenience providers
+final friendsListProvider = Provider<List<User>>((ref) {
+  return ref.watch(friendsProvider).friends;
+});
+
+final sentRequestsProvider = Provider<List<FriendRequest>>((ref) {
+  return ref.watch(friendsProvider).sentRequests;
+});
+
+final receivedRequestsProvider = Provider<List<FriendRequest>>((ref) {
+  return ref.watch(friendsProvider).receivedRequests;
+});
+
+final pendingRequestsCountProvider = Provider<int>((ref) {
+  return ref.watch(friendsProvider).totalPendingRequests;
+});
+
+final userSearchResultsProvider = Provider<List<User>>((ref) {
+  return ref.watch(friendsProvider).searchResults;
+});
+
+final friendsLoadingStateProvider = Provider<FriendsLoadingState>((ref) {
+  return ref.watch(friendsProvider).loadingState;
+});

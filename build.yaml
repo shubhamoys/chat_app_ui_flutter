@@ -1,0 +1,12 @@
+targets:
+  $default:
+    builders:
+      riverpod_generator:riverpod_generator:
+        enabled: true
+      json_serializable:json_serializable:
+        enabled: true
+      retrofit_generator:retrofit_generator:
+        enabled: true
+    sources:
+      - "lib/**"
+      - "test/**"
