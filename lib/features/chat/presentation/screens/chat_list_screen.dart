@@ -6,119 +6,29 @@ import 'package:synq/core/theme/theme_provider.dart';
 class ChatListScreen extends ConsumerWidget {
   const ChatListScreen({super.key});
 
-  IconData _getThemeIcon(ThemeMode themeMode) {
-    switch (themeMode) {
-      case ThemeMode.light:
-        return Icons.light_mode;
-      case ThemeMode.dark:
-        return Icons.dark_mode;
-      case ThemeMode.system:
-        return Icons.brightness_auto;
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
     final user = authState.user;
-    final currentTheme = ref.watch(themeProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Chats'),
+        centerTitle: true,
         actions: [
-          // Theme selector dropdown
-          PopupMenuButton<ThemeMode>(
-            onSelected: (ThemeMode mode) {
-              ref.read(themeProvider.notifier).setTheme(mode);
-            },
-            icon: Icon(_getThemeIcon(currentTheme)),
-            tooltip: 'Change theme',
-            itemBuilder: (context) => [
-              PopupMenuItem<ThemeMode>(
-                value: ThemeMode.light,
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.light_mode,
-                      color: currentTheme == ThemeMode.light
-                          ? Theme.of(context).colorScheme.primary
-                          : null,
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      'Light',
-                      style: TextStyle(
-                        color: currentTheme == ThemeMode.light
-                            ? Theme.of(context).colorScheme.primary
-                            : null,
-                        fontWeight: currentTheme == ThemeMode.light
-                            ? FontWeight.bold
-                            : null,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              PopupMenuItem<ThemeMode>(
-                value: ThemeMode.dark,
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.dark_mode,
-                      color: currentTheme == ThemeMode.dark
-                          ? Theme.of(context).colorScheme.primary
-                          : null,
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      'Dark',
-                      style: TextStyle(
-                        color: currentTheme == ThemeMode.dark
-                            ? Theme.of(context).colorScheme.primary
-                            : null,
-                        fontWeight: currentTheme == ThemeMode.dark
-                            ? FontWeight.bold
-                            : null,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              PopupMenuItem<ThemeMode>(
-                value: ThemeMode.system,
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.brightness_auto,
-                      color: currentTheme == ThemeMode.system
-                          ? Theme.of(context).colorScheme.primary
-                          : null,
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      'System',
-                      style: TextStyle(
-                        color: currentTheme == ThemeMode.system
-                            ? Theme.of(context).colorScheme.primary
-                            : null,
-                        fontWeight: currentTheme == ThemeMode.system
-                            ? FontWeight.bold
-                            : null,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          // Logout button
           IconButton(
-            onPressed: () async {
-              await ref.read(authProvider.notifier).logout();
+            onPressed: () {
+              // TODO: Implement search functionality
             },
-            icon: const Icon(Icons.logout),
-            tooltip: 'Logout',
+            icon: const Icon(Icons.search),
+            tooltip: 'Search Chats',
+          ),
+          IconButton(
+            onPressed: () {
+              // TODO: Implement new chat functionality
+            },
+            icon: const Icon(Icons.add_comment),
+            tooltip: 'New Chat',
           ),
         ],
       ),

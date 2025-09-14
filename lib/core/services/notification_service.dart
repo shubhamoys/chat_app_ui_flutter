@@ -23,13 +23,15 @@ class NotificationService {
     required String message,
     NotificationType type = NotificationType.info,
     Toast length = Toast.LENGTH_SHORT,
+    Brightness? brightness,
   }) async {
     Color backgroundColor;
     Color textColor = Colors.white;
+    final isDark = brightness == Brightness.dark;
 
     switch (type) {
       case NotificationType.info:
-        backgroundColor = AppColors.primary.withOpacity(0.8);
+        backgroundColor = (isDark ? AppColors.darkPrimary : AppColors.lightPrimary).withOpacity(0.8);
         break;
       case NotificationType.success:
         backgroundColor = AppColors.success;

@@ -8,7 +8,7 @@ class AppTheme {
   static ThemeData lightTheme = ThemeData(
     useMaterial3: true,
     brightness: Brightness.light,
-    primaryColor: AppColors.primary,
+    primaryColor: AppColors.lightPrimary,
     fontFamily: 'Poppins',
     scaffoldBackgroundColor: AppColors.lightBackground,
     // splashColor: Colors.transparent,
@@ -19,7 +19,7 @@ class AppTheme {
 
     // AppBar theme for light mode
     appBarTheme: const AppBarTheme(
-      backgroundColor: AppColors.primary,
+      backgroundColor: AppColors.lightPrimary,
       elevation: 0,
       titleTextStyle: TextStyle(
         color: AppColors.darkTextPrimary,
@@ -38,7 +38,7 @@ class AppTheme {
       contentTextStyle: TextStyle(
         fontWeight: FontWeight.normal,
       ),
-      actionTextColor: AppColors.primary, // Action button color
+      actionTextColor: AppColors.lightPrimary, // Action button color
     ),
 
     // Input decoration theme for light mode
@@ -69,7 +69,7 @@ class AppTheme {
     // Bottom navigation bar theme for light mode
     bottomNavigationBarTheme: const BottomNavigationBarThemeData(
       // splashFactory: NoSplash.splashFactory,
-      selectedItemColor: AppColors.primary, // or any color you want
+      selectedItemColor: AppColors.lightPrimary, // or any color you want
       unselectedItemColor: AppColors.lightTextSecondary,
       backgroundColor: AppColors.lightSurface,
       selectedLabelStyle: TextStyle(
@@ -84,7 +84,7 @@ class AppTheme {
 
     // Color scheme for light mode
     colorScheme: const ColorScheme.light(
-      primary: AppColors.primary,
+      primary: AppColors.lightPrimary,
       secondary: AppColors.secondary,
       surface: AppColors.lightSurface,
       onPrimary: AppColors.darkTextPrimary,
@@ -98,7 +98,7 @@ class AppTheme {
   static ThemeData darkTheme = ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
-    primaryColor: AppColors.primary,
+    primaryColor: AppColors.darkPrimary,
     fontFamily: 'Poppins',
     scaffoldBackgroundColor: AppColors.darkBackground,
     // splashColor: Colors.transparent,
@@ -109,7 +109,7 @@ class AppTheme {
 
     // AppBar theme for dark mode
     appBarTheme: const AppBarTheme(
-      backgroundColor: AppColors.primary,
+      backgroundColor: AppColors.darkPrimary,
       elevation: 0,
       titleTextStyle: TextStyle(
         color: AppColors.darkTextPrimary,
@@ -128,7 +128,7 @@ class AppTheme {
       contentTextStyle: TextStyle(
         fontWeight: FontWeight.normal,
       ),
-      actionTextColor: AppColors.primary, // Action button color
+      actionTextColor: AppColors.darkPrimary, // Action button color
     ),
 
     // Input decoration theme for dark mode
@@ -159,7 +159,7 @@ class AppTheme {
 
     // Bottom navigation bar theme for dark mode
     bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-      selectedItemColor: AppColors.primary,
+      selectedItemColor: AppColors.darkPrimary,
       unselectedItemColor: AppColors.darkTextSecondary,
       backgroundColor: AppColors.darkSurface,
       selectedLabelStyle: TextStyle(
@@ -174,7 +174,7 @@ class AppTheme {
 
     // Color scheme for dark mode
     colorScheme: const ColorScheme.dark(
-      primary: AppColors.primary,
+      primary: AppColors.darkPrimary,
       secondary: AppColors.secondary,
       surface: AppColors.darkSurface,
       onPrimary: AppColors.darkTextPrimary,

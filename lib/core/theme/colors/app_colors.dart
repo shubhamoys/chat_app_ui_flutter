@@ -4,14 +4,13 @@ class AppColors {
   // AppColors._();
 
   // Primary and Accent Colors
-  static const Color primary = Color(0xFF1E3A8A);
+  static const Color lightPrimary = Color(0xFF1E3A8A);
+  static const Color darkPrimary = Color(0xFF3B82F6);
   static const Color secondary = Color(0xFFFFC107);
 
-  // static const Color lightPrimary = Color(0xFF1E3A8A);
-  // static const Color lightAccent = Color(0xFFFFC107);
-
-  // static const Color darkPrimary = Color(0xFF1E3A8A);
-  // static const Color darkAccent = Color(0xFFFFE082);
+  // Legacy support - will be phased out
+  @Deprecated('Use lightPrimary or darkPrimary instead')
+  static const Color primary = lightPrimary;
 
 // Background and Surface
   static const Color lightBackground = Color(0xFFFFFFFF);

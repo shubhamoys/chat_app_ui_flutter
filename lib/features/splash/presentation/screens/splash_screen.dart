@@ -13,6 +13,7 @@ class SplashScreen extends ConsumerStatefulWidget {
 
 class _SplashScreenState extends ConsumerState<SplashScreen> {
   bool _hasNavigated = false;
+  bool _isInitialLoad = true;
 
   @override
   void initState() {
@@ -38,6 +39,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     if (authState.status != AuthStatus.loading &&
         authState.status != AuthStatus.initial) {
       _hasNavigated = true;
+      _isInitialLoad = false; // Mark initial load as complete
 
       if (authState.isAuthenticated) {
         if (mounted) context.go('/chats');
@@ -53,12 +55,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // Listen for auth state changes and navigate accordingly
+    // Listen for auth state changes and navigate accordingly (only during initial load)
     ref.listen<AuthState>(authProvider, (previous, next) {
-      if (!_hasNavigated && mounted) {
+      if (!_hasNavigated && _isInitialLoad && mounted) {
         // Check if auth state is now determined
         if (next.status != AuthStatus.loading && next.status != AuthStatus.initial) {
           _checkAuthStatus();
+          _isInitialLoad = false; // Mark initial load as complete
         }
       }
     });
@@ -125,12 +128,14 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
             const SizedBox(height: 48),
 
             // Loading indicator
-            const SizedBox(
+            SizedBox(
               width: 24,
               height: 24,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
+                ),
               ),
             ),
           ],

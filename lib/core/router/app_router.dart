@@ -5,18 +5,8 @@ import 'package:synq/features/splash/presentation/screens/splash_screen.dart';
 import 'package:synq/features/auth/presentation/screens/login_screen.dart';
 import 'package:synq/features/auth/presentation/screens/register_screen.dart';
 import 'package:synq/features/auth/presentation/screens/verify_email_screen.dart';
-import 'package:synq/features/chat/presentation/screens/chat_list_screen.dart';
+import 'package:synq/features/main/presentation/screens/main_navigation_screen.dart';
 import 'package:synq/features/auth/domain/providers/auth_provider.dart';
-
-// Placeholder screens - these will be implemented in later phases
-
-// LoginScreen moved to features/auth/presentation/screens/login_screen.dart
-
-// RegisterScreen moved to features/auth/presentation/screens/register_screen.dart
-
-// VerifyEmailScreen moved to features/auth/presentation/screens/verify_email_screen.dart
-
-// ChatListScreen moved to features/chat/presentation/screens/chat_list_screen.dart
 
 class ChatScreen extends StatelessWidget {
   const ChatScreen({super.key, required this.conversationId});
@@ -34,41 +24,15 @@ class ChatScreen extends StatelessWidget {
   }
 }
 
-class FriendsScreen extends StatelessWidget {
-  const FriendsScreen({super.key});
+// Global router instance to prevent rebuilds
+final _appRouter = GoRouter(
+  initialLocation: '/',
+  redirect: (context, state) {
+    // Find the ProviderScope and read auth state
+    try {
+      final container = ProviderScope.containerOf(context);
+      final authState = container.read(authProvider);
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Friends')),
-      body: const Center(
-        child: Text('Friends Screen - To be implemented'),
-      ),
-    );
-  }
-}
-
-class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
-      body: const Center(
-        child: Text('Profile Screen - To be implemented'),
-      ),
-    );
-  }
-}
-
-// Router configuration with auth guards
-final appRouterProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authProvider);
-
-  return GoRouter(
-    initialLocation: '/',
-    redirect: (context, state) {
       final isAuthenticated = authState.isAuthenticated;
       final needsEmailVerification = authState.needsEmailVerification;
       final isAuthRoute = ['/login', '/register', '/verify-email']
@@ -97,8 +61,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       }
 
       return null;
-    },
-    routes: [
+    } catch (e) {
+      // If we can't access the provider scope, don't redirect
+      print('[Router] Could not access auth state: $e');
+      return null;
+    }
+  },
+  routes: [
       // Splash route
       GoRoute(
         path: '/',
@@ -119,10 +88,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const VerifyEmailScreen(),
       ),
 
-      // Main app routes
+      // Main app routes with bottom navigation
       GoRoute(
         path: '/chats',
-        builder: (context, state) => const ChatListScreen(),
+        builder: (context, state) => const MainNavigationScreen(initialIndex: 0),
         routes: [
           GoRoute(
             path: ':conversationId',
@@ -135,12 +104,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       GoRoute(
         path: '/friends',
-        builder: (context, state) => const FriendsScreen(),
+        builder: (context, state) => const MainNavigationScreen(initialIndex: 1),
       ),
 
       GoRoute(
         path: '/profile',
-        builder: (context, state) => const ProfileScreen(),
+        builder: (context, state) => const MainNavigationScreen(initialIndex: 2),
       ),
     ],
 
@@ -162,7 +131,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
     ),
-  );
+);
+
+// Router provider that returns the stable router instance
+final appRouterProvider = Provider<GoRouter>((ref) {
+  return _appRouter;
 });
 
 // Backwards compatibility

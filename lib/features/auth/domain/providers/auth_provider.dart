@@ -118,8 +118,7 @@ class AuthNotifier extends _$AuthNotifier {
       if (response.success && response.data != null) {
         try {
           // Extract user data from response according to new API format
-          final dataSection = response.data!['data'] as Map<String, dynamic>?;
-          final usersSection = dataSection?['users'] as Map<String, dynamic>?;
+          final usersSection = response.data!['users'] as Map<String, dynamic>?;
 
           if (usersSection != null) {
             final user = User.fromJson(usersSection);
@@ -166,8 +165,7 @@ class AuthNotifier extends _$AuthNotifier {
       if (response.success && response.data != null) {
         try {
           // Extract token and user data from response according to new API format
-          final dataSection = response.data!['data'] as Map<String, dynamic>?;
-          final userSection = dataSection?['user'] as Map<String, dynamic>?;
+          final userSection = response.data!['user'] as Map<String, dynamic>?;
 
           if (userSection != null) {
             // Extract token from user data
@@ -238,10 +236,9 @@ class AuthNotifier extends _$AuthNotifier {
       if (response.success && response.data != null) {
         try {
           // Extract token and user data from response according to API doc
-          final dataSection = response.data!['data'] as Map<String, dynamic>?;
-          final usersSection = dataSection?['users'] as Map<String, dynamic>?;
+          final usersSection = response.data!['users'] as Map<String, dynamic>?;
           final token = usersSection?['token'] as String?;
-          
+
           if (token != null && usersSection != null) {
             // Create user data and remove token field
             final userDataForParsing = Map<String, dynamic>.from(usersSection);
@@ -322,30 +319,40 @@ class AuthNotifier extends _$AuthNotifier {
 
     try {
       final response = await _apiService.client.updateProfile(updateProfileDto);
-      
+
       if (response.success && response.data != null) {
-        final updatedUserData = response.data!['user'] as Map<String, dynamic>?;
-        if (updatedUserData != null) {
-          final updatedUser = User.fromJson(updatedUserData);
-          
-          // Save to storage
-          await _storageService.saveUserData(updatedUser);
-          
-          // Update state
-          state = state.copyWith(user: updatedUser);
-          
-          await _notificationService.showSuccess('Profile updated successfully');
-          return true;
+        try {
+          // Extract user data from response according to API format
+          final usersSection = response.data!['users'] as Map<String, dynamic>?;
+
+          if (usersSection != null) {
+            final updatedUser = User.fromJson(usersSection);
+
+            // Save to storage
+            await _storageService.saveUserData(updatedUser);
+
+            // Update state
+            state = state.copyWith(user: updatedUser);
+
+            await _notificationService.showSuccess(response.message);
+            return true;
+          } else {
+            throw Exception('Invalid update response: missing user data');
+          }
+        } catch (e) {
+          print('[Auth] Update profile parsing error: $e');
+          throw Exception('Failed to parse update response: $e');
         }
       } else {
         await _notificationService.showError(response.message);
+        return false;
       }
     } catch (e) {
-      await _notificationService.showError('Failed to update profile');
+      final errorMessage = 'Failed to update profile: $e';
+      await _notificationService.showError(errorMessage);
       print('[Auth] Update profile error: $e');
+      return false;
     }
-    
-    return false;
   }
 
   // Get current user profile
