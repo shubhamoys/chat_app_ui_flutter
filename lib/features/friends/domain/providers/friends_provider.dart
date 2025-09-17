@@ -319,19 +319,28 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
 
     try {
       final currentUser = _ref.read(currentUserProvider);
-      final response = await _apiService.client.searchUsers({
-        'search': query.trim(),
-        'excludeUserId': currentUser?.id ?? '',
-        'limit': '20',
-      });
+      final queryDto = GetUsersQueryDto(
+        search: query.trim(),
+        excludeUserId: currentUser?.id,
+        limit: 20,
+        page: 1,
+      );
+
+      final response = await _apiService.client.searchUsers(queryDto.toQueryParameters());
 
       if (response.success && response.data != null) {
-        final usersList = response.getDataList<User>('users', User.fromJson);
-        
-        state = state.copyWith(
-          searchResults: usersList ?? [],
-          loadingState: FriendsLoadingState.idle,
-        );
+        try {
+          // Parse the response according to the new API structure
+          final usersResponse = GetUsersResponseDto.fromJson(response.data!);
+
+          state = state.copyWith(
+            searchResults: usersResponse.users,
+            loadingState: FriendsLoadingState.idle,
+          );
+        } catch (e) {
+          print('[Friends] Search response parsing error: $e');
+          throw Exception('Failed to parse search response: $e');
+        }
       } else {
         state = state.copyWith(
           searchResults: [],

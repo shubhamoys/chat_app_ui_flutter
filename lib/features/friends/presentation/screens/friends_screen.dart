@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pull_to_refresh/pull_to_refresh.dart';
 
 import '../../domain/providers/friends_provider.dart';
+import 'search_friends_screen.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../shared/models/models.dart';
 
@@ -51,14 +52,18 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         actions: [
           IconButton(
             onPressed: () {
-              // TODO: Implement search functionality
+              // TODO: Implement local search functionality
             },
             icon: const Icon(Icons.search),
             tooltip: 'Search Friends',
           ),
           IconButton(
             onPressed: () {
-              // TODO: Implement add friend functionality
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (context) => const SearchFriendsScreen(),
+                ),
+              );
             },
             icon: const Icon(Icons.person_add),
             tooltip: 'Add Friend',
