@@ -15,6 +15,8 @@ export '../../features/chat/data/models/send_message_dto.dart';
 
 // Friends DTOs
 export '../../features/friends/data/models/friend_request_dto.dart';
+export '../../features/friends/data/models/get_friends_query_dto.dart';
+export '../../features/friends/data/models/get_friends_response_dto.dart';
 
 // Profile DTOs
 export '../../features/profile/data/models/update_profile_dto.dart';

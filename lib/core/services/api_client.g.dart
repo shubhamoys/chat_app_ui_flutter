@@ -227,7 +227,7 @@ class _ApiClient implements ApiClient {
     )
             .compose(
               _dio.options,
-              '/users',
+              '/friends',
               queryParameters: queryParameters,
               data: _data,
             )

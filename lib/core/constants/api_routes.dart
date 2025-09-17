@@ -19,7 +19,7 @@ class ApiRoutes {
   static const String searchUsers = '$users';  // GET /users with query params for search
 
   // Friend endpoints (according to API doc)
-  static const String getFriends = '$users';  // GET /users with friends populated
+  static const String getFriends = '$friends';  // GET /friends
   static const String sendFriendRequest = '/friend-requests';  // POST /friend-requests
   static const String getFriendRequests = '/friend-requests';  // GET /friend-requests
   static const String acceptFriendRequest = '/friend-requests';  // PUT /friend-requests/:requestId

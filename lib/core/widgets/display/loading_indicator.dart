@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_spinkit/flutter_spinkit.dart';
 
-import 'package:synq/core/theme/spacing/app_spacing.dart';
+import '../../theme/spacing/app_spacing.dart';
 
 enum LoadingIndicatorType {
   circular,
@@ -124,45 +123,42 @@ class LoadingIndicator extends StatelessWidget {
         );
 
       case LoadingIndicatorType.dots:
-        return SpinKitThreeBounce(
-          color: color,
-          size: size,
-          duration: duration,
-        );
+        return _buildDotsIndicator(color, size);
 
       case LoadingIndicatorType.wave:
-        return SpinKitWave(
-          color: color,
-          size: size,
-          duration: duration,
-        );
+        return _buildWaveIndicator(color, size);
 
       case LoadingIndicatorType.pulse:
-        return SpinKitPulse(
-          color: color,
-          size: size,
-          duration: duration,
-        );
+        return _buildPulseIndicator(color, size);
 
       case LoadingIndicatorType.fadingCircle:
-        return SpinKitFadingCircle(
-          color: color,
-          size: size,
-          duration: duration,
+        return SizedBox(
+          width: size,
+          height: size,
+          child: CircularProgressIndicator(
+            color: color,
+            strokeWidth: strokeWidth,
+          ),
         );
 
       case LoadingIndicatorType.rotatingCircle:
-        return SpinKitRotatingCircle(
-          color: color,
-          size: size,
-          duration: duration,
+        return SizedBox(
+          width: size,
+          height: size,
+          child: CircularProgressIndicator(
+            color: color,
+            strokeWidth: strokeWidth,
+          ),
         );
 
       case LoadingIndicatorType.cube:
-        return SpinKitFoldingCube(
-          color: color,
-          size: size,
-          duration: duration,
+        return SizedBox(
+          width: size,
+          height: size,
+          child: CircularProgressIndicator(
+            color: color,
+            strokeWidth: strokeWidth,
+          ),
         );
     }
   }
@@ -188,6 +184,50 @@ class LoadingIndicator extends StatelessWidget {
         return 4.0;
     }
   }
+
+  Widget _buildDotsIndicator(Color color, double size) {
+    return SizedBox(
+      width: size * 3,
+      height: size * 0.3,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: List.generate(3, (index) {
+          return AnimatedContainer(
+            duration: Duration(milliseconds: 600 + (index * 200)),
+            curve: Curves.easeInOut,
+            width: size * 0.2,
+            height: size * 0.2,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _buildWaveIndicator(Color color, double size) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CircularProgressIndicator(
+        color: color,
+        strokeWidth: size * 0.1,
+      ),
+    );
+  }
+
+  Widget _buildPulseIndicator(Color color, double size) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CircularProgressIndicator(
+        color: color,
+        strokeWidth: size * 0.08,
+      ),
+    );
+  }
 }
 
 // Specialized loading indicators for different contexts
@@ -200,7 +240,7 @@ class PageLoadingIndicator extends StatelessWidget {
     super.key,
     this.message = 'Loading...',
     this.color,
-    this.type = LoadingIndicatorType.fadingCircle,
+    this.type = LoadingIndicatorType.circular,
   });
 
   @override
@@ -274,7 +314,7 @@ class ListLoadingIndicator extends StatelessWidget {
     super.key,
     this.message = 'Loading more...',
     this.color,
-    this.type = LoadingIndicatorType.dots,
+    this.type = LoadingIndicatorType.circular,
   });
 
   @override
@@ -321,7 +361,7 @@ class OverlayLoadingIndicator extends StatelessWidget {
     this.message = 'Please wait...',
     this.backgroundColor,
     this.indicatorColor,
-    this.type = LoadingIndicatorType.fadingCircle,
+    this.type = LoadingIndicatorType.circular,
   });
 
   @override
@@ -361,7 +401,7 @@ class ChatLoadingIndicator extends StatelessWidget {
       child: Row(
         children: [
           LoadingIndicator(
-            type: LoadingIndicatorType.dots,
+            type: LoadingIndicatorType.circular,
             size: LoadingIndicatorSize.small,
             color: color ?? Theme.of(context).colorScheme.primary,
             centerContent: false,
@@ -394,7 +434,7 @@ class LoadingStateWrapper extends StatelessWidget {
     required this.child,
     this.loadingWidget,
     this.loadingMessage,
-    this.loadingType = LoadingIndicatorType.fadingCircle,
+    this.loadingType = LoadingIndicatorType.circular,
   });
 
   @override
@@ -428,7 +468,7 @@ class LoadingOverlay extends StatelessWidget {
     this.message,
     this.overlayColor,
     this.indicatorColor,
-    this.type = LoadingIndicatorType.fadingCircle,
+    this.type = LoadingIndicatorType.circular,
   });
 
   @override

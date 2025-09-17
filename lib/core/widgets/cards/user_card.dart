@@ -1,8 +1,8 @@
-import 'package:synq/shared/models/user.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
-import 'package:synq/core/theme/spacing/app_spacing.dart';
+import '../../../shared/models/user.dart';
+import '../../theme/spacing/app_spacing.dart';
 
 class UserCard extends StatelessWidget {
   final User user;

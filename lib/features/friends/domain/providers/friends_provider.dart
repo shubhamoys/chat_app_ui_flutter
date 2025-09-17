@@ -1,17 +1,12 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../data/models/friend_request_dto.dart';
-import '../../../profile/data/models/update_profile_dto.dart';
 import '../../../../shared/models/models.dart';
 import '../../../../core/services/api_client.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/websocket_service.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
-
-part 'friends_provider.g.dart';
 
 enum FriendsLoadingState {
   idle,
@@ -30,6 +25,9 @@ class FriendsState {
   final List<User> searchResults;
   final FriendsLoadingState loadingState;
   final String? error;
+  final int totalCount;
+  final int currentPage;
+  final bool hasMore;
 
   const FriendsState({
     this.friends = const [],
@@ -38,6 +36,9 @@ class FriendsState {
     this.searchResults = const [],
     this.loadingState = FriendsLoadingState.idle,
     this.error,
+    this.totalCount = 0,
+    this.currentPage = 1,
+    this.hasMore = true,
   });
 
   FriendsState copyWith({
@@ -47,6 +48,9 @@ class FriendsState {
     List<User>? searchResults,
     FriendsLoadingState? loadingState,
     String? error,
+    int? totalCount,
+    int? currentPage,
+    bool? hasMore,
   }) {
     return FriendsState(
       friends: friends ?? this.friends,
@@ -55,108 +59,188 @@ class FriendsState {
       searchResults: searchResults ?? this.searchResults,
       loadingState: loadingState ?? this.loadingState,
       error: error ?? this.error,
+      totalCount: totalCount ?? this.totalCount,
+      currentPage: currentPage ?? this.currentPage,
+      hasMore: hasMore ?? this.hasMore,
     );
   }
 
   int get totalPendingRequests => receivedRequests.where((r) => r.isPending).length;
+  bool get isEmpty => friends.isEmpty && loadingState != FriendsLoadingState.loading;
 
   @override
   String toString() {
-    return 'FriendsState(friends: ${friends.length}, sent: ${sentRequests.length}, received: ${receivedRequests.length}, loadingState: $loadingState)';
+    return 'FriendsState(friends: ${friends.length}, sent: ${sentRequests.length}, received: ${receivedRequests.length}, loadingState: $loadingState, totalCount: $totalCount)';
   }
 }
 
-@riverpod
-class FriendsNotifier extends _$FriendsNotifier {
+class FriendsNotifier extends StateNotifier<FriendsState> {
   late final ApiService _apiService;
   late final StorageService _storageService;
   late final WebSocketService _webSocketService;
   late final NotificationService _notificationService;
-  
+  late final Ref _ref;
+
   StreamSubscription? _friendStatusChangeSubscription;
 
-  @override
-  FriendsState build() {
+  FriendsNotifier(this._ref) : super(const FriendsState()) {
+    // Initialize services
     _apiService = ApiService.instance;
     _storageService = StorageService.instance;
     _webSocketService = WebSocketService.instance;
     _notificationService = NotificationService.instance;
-
-    _setupWebSocketListeners();
-    _loadCachedData();
-
-    return const FriendsState();
   }
 
   void _setupWebSocketListeners() {
-    // Listen for friend status changes (online/offline, new requests)
-    _friendStatusChangeSubscription = _webSocketService.friendStatusChangeStream.listen((data) {
-      _handleFriendStatusChange(data);
-    });
+    try {
+      // Only set up listeners if not already set up
+      if (_friendStatusChangeSubscription == null) {
+        // Listen for friend status changes (online/offline, new requests)
+        _friendStatusChangeSubscription = _webSocketService.friendStatusChangeStream.listen((data) {
+          _handleFriendStatusChange(data);
+        });
+      }
+    } catch (e) {
+      print('[Friends] Error setting up WebSocket listeners: $e');
+    }
   }
 
-  void _loadCachedData() {
-    // Load cached friends
-    final cachedFriends = _storageService.getCachedFriends();
-    if (cachedFriends != null && cachedFriends.isNotEmpty) {
-      state = state.copyWith(friends: cachedFriends);
+  void _loadCachedFriendsOnly() {
+    try {
+      // Only load cached friends immediately to avoid provider dependency issues
+      final cachedFriends = _storageService.getCachedFriends();
+      if (cachedFriends != null && cachedFriends.isNotEmpty) {
+        state = state.copyWith(friends: cachedFriends);
+      }
+    } catch (e) {
+      print('[Friends] Error loading cached friends: $e');
+    }
+  }
+
+  // This method is called from the UI when the friends screen is actually accessed
+  Future<void> initializeFriends() async {
+    if (state.loadingState != FriendsLoadingState.idle) {
+      return; // Already initialized or loading
     }
 
-    // Load cached friend requests
-    final cachedRequests = _storageService.getCachedFriendRequests();
-    if (cachedRequests != null && cachedRequests.isNotEmpty) {
-      final currentUser = ref.read(currentUserProvider);
-      if (currentUser != null) {
-        final sent = cachedRequests.where((r) => r.isSentBy(currentUser.id)).toList();
-        final received = cachedRequests.where((r) => r.isReceivedBy(currentUser.id)).toList();
-        
-        state = state.copyWith(
-          sentRequests: sent,
-          receivedRequests: received,
-        );
+    try {
+      // Set up WebSocket listeners
+      _setupWebSocketListeners();
+
+      // Load cached friends first
+      _loadCachedFriendsOnly();
+
+      // Load cached friend requests
+      final cachedRequests = _storageService.getCachedFriendRequests();
+      if (cachedRequests != null && cachedRequests.isNotEmpty) {
+        final currentUser = _ref.read(currentUserProvider);
+        if (currentUser != null) {
+          final sent = cachedRequests.where((r) => r.isSentBy(currentUser.id)).toList();
+          final received = cachedRequests.where((r) => r.isReceivedBy(currentUser.id)).toList();
+
+          state = state.copyWith(
+            sentRequests: sent,
+            receivedRequests: received,
+          );
+        }
       }
+
+      // Load friends from API (refresh to replace cached data, no success message on init)
+      await loadFriends(refresh: true, showSuccessMessage: false);
+    } catch (e) {
+      print('[Friends] Error initializing friends: $e');
+      state = state.copyWith(
+        loadingState: FriendsLoadingState.error,
+        error: 'Failed to initialize friends: $e',
+      );
     }
   }
 
   // Load friends list
-  Future<void> loadFriends({bool refresh = false}) async {
+  Future<void> loadFriends({
+    String sort = 'mrc',
+    int limit = 20,
+    int page = 1,
+    bool refresh = false,
+    bool showSuccessMessage = true,
+  }) async {
     if (refresh) {
       state = state.copyWith(loadingState: FriendsLoadingState.refreshing);
+    } else if (state.loadingState == FriendsLoadingState.loading) {
+      return; // Already loading
     } else {
       state = state.copyWith(loadingState: FriendsLoadingState.loading);
     }
 
     try {
-      final response = await _apiService.client.getFriends({
-        'populate': 'user',
-        'limit': '100',
-        'sort': 'name',
-      });
+      final queryDto = GetFriendsQueryDto(
+        sort: sort,
+        limit: limit,
+        page: page,
+      );
+
+      final response = await _apiService.client.getFriends(queryDto.toQueryParameters());
 
       if (response.success && response.data != null) {
-        final friendsList = response.getDataList<User>('friends', User.fromJson);
-        
-        if (friendsList != null) {
+        try {
+          // Parse the response according to the new API structure
+          final friendsResponse = GetFriendsResponseDto.fromJson(response.data!);
+
+          final newFriends = refresh || page == 1
+              ? friendsResponse.friends
+              : _deduplicateFriends([...state.friends, ...friendsResponse.friends]);
+
+          final hasMore = friendsResponse.currentCount == limit &&
+                          newFriends.length < friendsResponse.totalCount;
+
           state = state.copyWith(
-            friends: friendsList,
+            friends: newFriends,
             loadingState: FriendsLoadingState.idle,
+            totalCount: friendsResponse.totalCount,
+            currentPage: page,
+            hasMore: hasMore,
           );
 
           // Cache friends
-          await _storageService.saveFriends(friendsList);
+          await _storageService.saveFriends(newFriends);
+
+          if (refresh && showSuccessMessage && friendsResponse.friends.isNotEmpty) {
+            await _notificationService.showSuccess('Friends list updated');
+          }
+        } catch (e) {
+          print('[Friends] Response parsing error: $e');
+          throw Exception('Failed to parse friends response: $e');
         }
       } else {
+        await _notificationService.showError(response.message);
         state = state.copyWith(
           loadingState: FriendsLoadingState.error,
           error: response.message,
         );
       }
     } catch (e) {
+      final errorMessage = 'Failed to load friends: $e';
+      await _notificationService.showError(errorMessage);
       state = state.copyWith(
         loadingState: FriendsLoadingState.error,
-        error: 'Failed to load friends: $e',
+        error: errorMessage,
       );
     }
+  }
+
+  // Load more friends (pagination)
+  Future<void> loadMoreFriends() async {
+    if (!state.hasMore || state.loadingState == FriendsLoadingState.loading) return;
+
+    await loadFriends(
+      page: state.currentPage + 1,
+      refresh: false,
+    );
+  }
+
+  // Refresh friends list
+  Future<void> refreshFriends() async {
+    await loadFriends(refresh: true);
   }
 
   // Load friend requests
@@ -168,8 +252,14 @@ class FriendsNotifier extends _$FriendsNotifier {
     }
 
     try {
-      final currentUser = ref.read(currentUserProvider);
-      if (currentUser == null) return;
+      final currentUser = _ref.read(currentUserProvider);
+      if (currentUser == null) {
+        state = state.copyWith(
+          loadingState: FriendsLoadingState.error,
+          error: 'User not authenticated',
+        );
+        return;
+      }
 
       // Load sent requests
       final sentResponse = await _apiService.client.getFriendRequests({
@@ -228,7 +318,7 @@ class FriendsNotifier extends _$FriendsNotifier {
     state = state.copyWith(loadingState: FriendsLoadingState.searching);
 
     try {
-      final currentUser = ref.read(currentUserProvider);
+      final currentUser = _ref.read(currentUserProvider);
       final response = await _apiService.client.searchUsers({
         'search': query.trim(),
         'excludeUserId': currentUser?.id ?? '',
@@ -465,13 +555,23 @@ class FriendsNotifier extends _$FriendsNotifier {
     }
   }
 
-  void disposeListeners() {
+  // Helper method to remove duplicate friends based on ID
+  List<User> _deduplicateFriends(List<User> friends) {
+    final seen = <String>{};
+    return friends.where((friend) => seen.add(friend.id)).toList();
+  }
+
+  @override
+  void dispose() {
     _friendStatusChangeSubscription?.cancel();
+    super.dispose();
   }
 }
 
 // Provider
-final friendsProvider = friendsNotifierProvider;
+final friendsProvider = StateNotifierProvider<FriendsNotifier, FriendsState>((ref) {
+  return FriendsNotifier(ref);
+});
 
 // Convenience providers
 final friendsListProvider = Provider<List<User>>((ref) {

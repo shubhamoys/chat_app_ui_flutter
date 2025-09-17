@@ -48,10 +48,12 @@ class AuthState {
     );
   }
 
-  bool get isAuthenticated => status == AuthStatus.authenticated && user != null && token != null;
+  bool get isAuthenticated =>
+      status == AuthStatus.authenticated && user != null && token != null;
   bool get isLoading => status == AuthStatus.loading;
   bool get hasError => status == AuthStatus.error && error != null;
-  bool get needsEmailVerification => status == AuthStatus.emailVerificationPending;
+  bool get needsEmailVerification =>
+      status == AuthStatus.emailVerificationPending;
 
   @override
   String toString() {
@@ -75,7 +77,7 @@ class AuthNotifier extends _$AuthNotifier {
 
     // Initialize auth state from storage
     _initializeAuth();
-    
+
     return const AuthState(status: AuthStatus.initial);
   }
 
@@ -94,7 +96,8 @@ class AuthNotifier extends _$AuthNotifier {
 
         // Connect to WebSocket asynchronously (don't block auth state)
         _webSocketService.connect(token).catchError((error) {
-          print('[Auth] WebSocket connection failed during initialization: $error');
+          print(
+              '[Auth] WebSocket connection failed during initialization: $error');
         });
       } else {
         state = const AuthState(status: AuthStatus.unauthenticated);
@@ -192,10 +195,12 @@ class AuthNotifier extends _$AuthNotifier {
 
               // Connect to WebSocket asynchronously (don't block verification completion)
               _webSocketService.connect(token).catchError((error) {
-                print('[Auth] WebSocket connection failed during verification: $error');
+                print(
+                    '[Auth] WebSocket connection failed during verification: $error');
               });
 
-              await _notificationService.showSuccess('Email verified! Welcome, ${user.name}!');
+              await _notificationService
+                  .showSuccess('Email verified! Welcome, ${user.name}!');
               return true;
             } else {
               throw Exception('Invalid verification response: missing token');
@@ -232,41 +237,43 @@ class AuthNotifier extends _$AuthNotifier {
 
     try {
       final response = await _apiService.client.login(loginDto);
-      
+
       if (response.success && response.data != null) {
         try {
           // Extract token and user data from response according to API doc
-          final usersSection = response.data!['users'] as Map<String, dynamic>?;
+          final usersSection = response.data!['user'] as Map<String, dynamic>?;
           final token = usersSection?['token'] as String?;
 
           if (token != null && usersSection != null) {
             // Create user data and remove token field
             final userDataForParsing = Map<String, dynamic>.from(usersSection);
             userDataForParsing.remove('token');
-            
+
             final user = User.fromJson(userDataForParsing);
 
-          // Save to storage
-          await _storageService.saveAuthToken(token);
-          await _storageService.saveUserData(user);
-          await _apiService.saveAuthToken(token);
+            // Save to storage
+            await _storageService.saveAuthToken(token);
+            await _storageService.saveUserData(user);
+            await _apiService.saveAuthToken(token);
 
-          // Update state first (don't block on WebSocket connection)
-          state = AuthState(
-            status: AuthStatus.authenticated,
-            user: user,
-            token: token,
-          );
+            // Update state first (don't block on WebSocket connection)
+            state = AuthState(
+              status: AuthStatus.authenticated,
+              user: user,
+              token: token,
+            );
 
-          // Connect to WebSocket asynchronously (don't block login completion)
-          _webSocketService.connect(token).catchError((error) {
-            print('[Auth] WebSocket connection failed during login: $error');
-          });
+            // Connect to WebSocket asynchronously (don't block login completion)
+            _webSocketService.connect(token).catchError((error) {
+              print('[Auth] WebSocket connection failed during login: $error');
+            });
 
-          await _notificationService.showSuccess('Welcome back, ${user.name}!');
-          return true;
+            await _notificationService
+                .showSuccess('Welcome back, ${user.name}!');
+            return true;
           } else {
-            throw Exception('Invalid login response: missing token or user data');
+            throw Exception(
+                'Invalid login response: missing token or user data');
           }
         } catch (e) {
           print('[Auth] Login parsing error: $e');
@@ -361,15 +368,15 @@ class AuthNotifier extends _$AuthNotifier {
 
     try {
       final response = await _apiService.client.getProfile();
-      
+
       if (response.success && response.data != null) {
         final userData = response.data!['user'] as Map<String, dynamic>?;
         if (userData != null) {
           final user = User.fromJson(userData);
-          
+
           // Save to storage
           await _storageService.saveUserData(user);
-          
+
           // Update state
           state = state.copyWith(user: user);
         }
