@@ -9,7 +9,8 @@ class SearchFriendsScreen extends ConsumerStatefulWidget {
   const SearchFriendsScreen({super.key});
 
   @override
-  ConsumerState<SearchFriendsScreen> createState() => _SearchFriendsScreenState();
+  ConsumerState<SearchFriendsScreen> createState() =>
+      _SearchFriendsScreenState();
 }
 
 class _SearchFriendsScreenState extends ConsumerState<SearchFriendsScreen> {
@@ -41,7 +42,6 @@ class _SearchFriendsScreenState extends ConsumerState<SearchFriendsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Search Friends'),
-        centerTitle: true,
       ),
       body: Column(
         children: [
@@ -198,7 +198,9 @@ class _SearchFriendsScreenState extends ConsumerState<SearchFriendsScreen> {
             ElevatedButton.icon(
               onPressed: () {
                 if (_searchController.text.trim().isNotEmpty) {
-                  ref.read(friendsProvider.notifier).searchUsers(_searchController.text);
+                  ref
+                      .read(friendsProvider.notifier)
+                      .searchUsers(_searchController.text);
                 }
               },
               icon: const Icon(Icons.refresh),
@@ -240,7 +242,8 @@ class _SearchFriendsScreenState extends ConsumerState<SearchFriendsScreen> {
     final friendsState = ref.watch(friendsProvider);
 
     // Check if user is already a friend
-    final isAlreadyFriend = friendsState.friends.any((friend) => friend.id == user.id);
+    final isAlreadyFriend =
+        friendsState.friends.any((friend) => friend.id == user.id);
 
     if (isAlreadyFriend) {
       return const Chip(
@@ -251,8 +254,8 @@ class _SearchFriendsScreenState extends ConsumerState<SearchFriendsScreen> {
     }
 
     // Check if friend request already sent
-    final hasRequestSent = friendsState.sentRequests.any((request) =>
-        request.toUserId == user.id && request.isPending);
+    final hasRequestSent = friendsState.sentRequests
+        .any((request) => request.toUserId == user.id && request.isPending);
 
     if (hasRequestSent) {
       return const Chip(
@@ -264,10 +267,7 @@ class _SearchFriendsScreenState extends ConsumerState<SearchFriendsScreen> {
 
     // Show send friend request button
     return ElevatedButton.icon(
-      onPressed: () {
-        // TODO: Implement send friend request
-        _sendFriendRequest(user);
-      },
+      onPressed: () => _sendFriendRequest(user),
       icon: const Icon(Icons.person_add, size: 16),
       label: const Text('Add'),
       style: ElevatedButton.styleFrom(
@@ -277,14 +277,13 @@ class _SearchFriendsScreenState extends ConsumerState<SearchFriendsScreen> {
     );
   }
 
-  void _sendFriendRequest(User user) {
-    // TODO: Implement send friend request functionality
-    // This will be implemented when we have the send friend request endpoint ready
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Friend request to ${user.name} will be implemented'),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-      ),
-    );
+  Future<void> _sendFriendRequest(User user) async {
+    final success =
+        await ref.read(friendsProvider.notifier).sendFriendRequest(user.id);
+
+    if (success && mounted) {
+      // Request sent successfully - notification already shown by provider
+      // Optionally clear search or navigate back
+    }
   }
 }

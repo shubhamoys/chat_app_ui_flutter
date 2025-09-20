@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/spacing/app_spacing.dart';
 import '../../../../core/widgets/action_rows/profile_action_row.dart';
+import '../../../../core/widgets/widgets.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
 import 'account_details_screen.dart';
 import 'app_settings_screen.dart';
@@ -35,6 +37,11 @@ class ProfileScreen extends ConsumerWidget {
 
     if (shouldLogout == true) {
       await ref.read(authProvider.notifier).logout();
+
+      // Navigate to login screen after logout
+      if (context.mounted) {
+        context.go('/login');
+      }
     }
   }
 
@@ -117,27 +124,7 @@ class ProfileScreen extends ConsumerWidget {
                 icon: Icons.settings,
                 label: 'App settings',
                 onTap: () {
-                  Navigator.of(context).push(
-                    PageRouteBuilder(
-                      pageBuilder: (context, animation, secondaryAnimation) =>
-                          const AppSettingsScreen(),
-                      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-                        const begin = Offset(1.0, 0.0);
-                        const end = Offset.zero;
-                        const curve = Curves.easeInOut;
-
-                        var tween = Tween(begin: begin, end: end).chain(
-                          CurveTween(curve: curve),
-                        );
-
-                        return SlideTransition(
-                          position: animation.drive(tween),
-                          child: child,
-                        );
-                      },
-                      transitionDuration: const Duration(milliseconds: 300),
-                    ),
-                  );
+                  context.pushSliding(const AppSettingsScreen());
                 },
               ),
 
@@ -159,27 +146,7 @@ class ProfileScreen extends ConsumerWidget {
                 icon: Icons.person,
                 label: 'Change account details',
                 onTap: () {
-                  Navigator.of(context).push(
-                    PageRouteBuilder(
-                      pageBuilder: (context, animation, secondaryAnimation) =>
-                          const AccountDetailsScreen(),
-                      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-                        const begin = Offset(1.0, 0.0);
-                        const end = Offset.zero;
-                        const curve = Curves.easeInOut;
-
-                        var tween = Tween(begin: begin, end: end).chain(
-                          CurveTween(curve: curve),
-                        );
-
-                        return SlideTransition(
-                          position: animation.drive(tween),
-                          child: child,
-                        );
-                      },
-                      transitionDuration: const Duration(milliseconds: 300),
-                    ),
-                  );
+                  context.pushSliding(const AccountDetailsScreen());
                 },
               ),
 

@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:dio/dio.dart';
+
 import '../../../../shared/models/models.dart';
 import '../../../../core/services/api_client.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/websocket_service.dart';
 import '../../../../core/services/notification_service.dart';
+import '../../../../core/utils/error_handler.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
 
 enum FriendsLoadingState {
@@ -149,9 +152,10 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
       await loadFriends(refresh: true, showSuccessMessage: false);
     } catch (e) {
       print('[Friends] Error initializing friends: $e');
+      final errorMessage = ErrorHandler.getErrorMessage(e);
       state = state.copyWith(
         loadingState: FriendsLoadingState.error,
-        error: 'Failed to initialize friends: $e',
+        error: errorMessage,
       );
     }
   }
@@ -163,6 +167,7 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
     int page = 1,
     bool refresh = false,
     bool showSuccessMessage = true,
+    String? search,
   }) async {
     if (refresh) {
       state = state.copyWith(loadingState: FriendsLoadingState.refreshing);
@@ -177,6 +182,7 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
         sort: sort,
         limit: limit,
         page: page,
+        search: search,
       );
 
       final response = await _apiService.client.getFriends(queryDto.toQueryParameters());
@@ -209,7 +215,12 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
           }
         } catch (e) {
           print('[Friends] Response parsing error: $e');
-          throw Exception('Failed to parse friends response: $e');
+          await _notificationService.showError('Unable to load friends list. Please try again.');
+          state = state.copyWith(
+            loadingState: FriendsLoadingState.error,
+            error: 'Unable to load friends list. Please try again.',
+          );
+          return;
         }
       } else {
         await _notificationService.showError(response.message);
@@ -218,8 +229,15 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
           error: response.message,
         );
       }
+    } on DioException catch (e) {
+      final errorMessage = ErrorHandler.getDioErrorMessage(e);
+      await _notificationService.showError(errorMessage);
+      state = state.copyWith(
+        loadingState: FriendsLoadingState.error,
+        error: errorMessage,
+      );
     } catch (e) {
-      final errorMessage = 'Failed to load friends: $e';
+      final errorMessage = ErrorHandler.getErrorMessage(e);
       await _notificationService.showError(errorMessage);
       state = state.copyWith(
         loadingState: FriendsLoadingState.error,
@@ -266,7 +284,7 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
         'type': 'sent',
         'populate': 'to',
         'limit': '50',
-        'sort': 'newest',
+        'sort': 'mrc', // most recent created
       });
 
       // Load received requests
@@ -274,7 +292,7 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
         'type': 'received',
         'populate': 'from',
         'limit': '50',
-        'sort': 'newest',
+        'sort': 'mrc', // most recent created
       });
 
       List<FriendRequest> sent = [];
@@ -300,10 +318,17 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
       final allRequests = [...sent, ...received];
       await _storageService.saveFriendRequests(allRequests);
 
-    } catch (e) {
+    } on DioException catch (e) {
+      final errorMessage = ErrorHandler.getDioErrorMessage(e);
       state = state.copyWith(
         loadingState: FriendsLoadingState.error,
-        error: 'Failed to load friend requests: $e',
+        error: errorMessage,
+      );
+    } catch (e) {
+      final errorMessage = ErrorHandler.getErrorMessage(e);
+      state = state.copyWith(
+        loadingState: FriendsLoadingState.error,
+        error: errorMessage,
       );
     }
   }
@@ -339,7 +364,12 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
           );
         } catch (e) {
           print('[Friends] Search response parsing error: $e');
-          throw Exception('Failed to parse search response: $e');
+          state = state.copyWith(
+            searchResults: [],
+            loadingState: FriendsLoadingState.error,
+            error: 'Unable to process search results. Please try again.',
+          );
+          return;
         }
       } else {
         state = state.copyWith(
@@ -348,11 +378,19 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
           error: response.message,
         );
       }
-    } catch (e) {
+    } on DioException catch (e) {
+      final errorMessage = ErrorHandler.getDioErrorMessage(e);
       state = state.copyWith(
         searchResults: [],
         loadingState: FriendsLoadingState.error,
-        error: 'Failed to search users: $e',
+        error: errorMessage,
+      );
+    } catch (e) {
+      final errorMessage = ErrorHandler.getErrorMessage(e);
+      state = state.copyWith(
+        searchResults: [],
+        loadingState: FriendsLoadingState.error,
+        error: errorMessage,
       );
     }
   }
@@ -372,7 +410,7 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
 
       if (response.success && response.data != null) {
         // Add to sent requests
-        final newRequest = response.getData<FriendRequest>('friendRequest', FriendRequest.fromJson);
+        final newRequest = response.getData<FriendRequest>('friendRequests', FriendRequest.fromJson);
         if (newRequest != null) {
           final updatedSentRequests = [...state.sentRequests, newRequest];
           state = state.copyWith(
@@ -385,7 +423,7 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
           await _storageService.saveFriendRequests(allRequests);
         }
 
-        await _notificationService.showSuccess('Friend request sent!');
+        await _notificationService.showSuccess(response.message);
         return true;
       } else {
         await _notificationService.showError(response.message);
@@ -395,11 +433,20 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
         );
         return false;
       }
-    } catch (e) {
-      await _notificationService.showError('Failed to send friend request');
+    } on DioException catch (e) {
+      final errorMessage = ErrorHandler.getDioErrorMessage(e);
+      await _notificationService.showError(errorMessage);
       state = state.copyWith(
         loadingState: FriendsLoadingState.error,
-        error: 'Failed to send friend request: $e',
+        error: errorMessage,
+      );
+      return false;
+    } catch (e) {
+      final errorMessage = ErrorHandler.getErrorMessage(e);
+      await _notificationService.showError(errorMessage);
+      state = state.copyWith(
+        loadingState: FriendsLoadingState.error,
+        error: errorMessage,
       );
       return false;
     }
@@ -452,11 +499,20 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
         );
         return false;
       }
-    } catch (e) {
-      await _notificationService.showError('Failed to update friend request');
+    } on DioException catch (e) {
+      final errorMessage = ErrorHandler.getDioErrorMessage(e);
+      await _notificationService.showError(errorMessage);
       state = state.copyWith(
         loadingState: FriendsLoadingState.error,
-        error: 'Failed to update friend request: $e',
+        error: errorMessage,
+      );
+      return false;
+    } catch (e) {
+      final errorMessage = ErrorHandler.getErrorMessage(e);
+      await _notificationService.showError(errorMessage);
+      state = state.copyWith(
+        loadingState: FriendsLoadingState.error,
+        error: errorMessage,
       );
       return false;
     }
@@ -562,6 +618,13 @@ class FriendsNotifier extends StateNotifier<FriendsState> {
         error: null,
       );
     }
+  }
+
+  // Reset friends state to initial state (called on logout)
+  void reset() {
+    state = const FriendsState();
+    _friendStatusChangeSubscription?.cancel();
+    _friendStatusChangeSubscription = null;
   }
 
   // Helper method to remove duplicate friends based on ID

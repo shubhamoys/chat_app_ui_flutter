@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
 import '../constants/api_routes.dart';
+import '../utils/error_handler.dart';
 import '../../shared/models/models.dart';
 
 part 'api_client.g.dart';
@@ -129,23 +130,14 @@ class ApiService {
   }
 
   void _handleDioError(DioException error) {
-    switch (error.type) {
-      case DioExceptionType.connectionTimeout:
-      case DioExceptionType.sendTimeout:
-      case DioExceptionType.receiveTimeout:
-        print('[API Error] Timeout: ${error.message}');
-        break;
-      case DioExceptionType.badResponse:
-        print('[API Error] ${error.response?.statusCode}: ${error.response?.data}');
-        break;
-      case DioExceptionType.cancel:
-        print('[API Error] Request cancelled');
-        break;
-      case DioExceptionType.unknown:
-        print('[API Error] Network error: ${error.message}');
-        break;
-      default:
-        print('[API Error] Unknown: ${error.message}');
+    final errorMessage = ErrorHandler.getDioErrorMessage(error);
+    print('[API Error] $errorMessage');
+
+    // Additional detailed logging in development
+    if (AppConfig.isDevelopment) {
+      print('[API Error Details] Type: ${error.type}');
+      print('[API Error Details] Status: ${error.response?.statusCode}');
+      print('[API Error Details] Message: ${error.message}');
     }
   }
 
@@ -203,7 +195,8 @@ class ApiService {
     try {
       return await apiCall();
     } on DioException catch (e) {
-      print('[API Service] API call failed: ${e.message}');
+      final errorMessage = ErrorHandler.getDioErrorMessage(e);
+      print('[API Service] API call failed: $errorMessage');
       return null;
     } catch (e) {
       print('[API Service] Unexpected error: $e');
@@ -211,6 +204,37 @@ class ApiService {
     }
   }
 
+  /// Execute an API call with error handling and return both result and error
+  Future<ApiCallResult<T>> executeApiCall<T>(
+    Future<T> Function() apiCall,
+  ) async {
+    try {
+      final result = await apiCall();
+      return ApiCallResult.success(result);
+    } on DioException catch (e) {
+      return ApiCallResult.failure(ErrorHandler.getDioErrorMessage(e));
+    } catch (e) {
+      return ApiCallResult.failure(ErrorHandler.getErrorMessage(e));
+    }
+  }
+
   // Helper method to check if user is authenticated
   bool get isAuthenticated => _authToken != null;
+}
+
+/// Result wrapper for API calls
+class ApiCallResult<T> {
+  final T? data;
+  final String? error;
+  final bool isSuccess;
+
+  ApiCallResult._({this.data, this.error, required this.isSuccess});
+
+  factory ApiCallResult.success(T data) {
+    return ApiCallResult._(data: data, isSuccess: true);
+  }
+
+  factory ApiCallResult.failure(String error) {
+    return ApiCallResult._(error: error, isSuccess: false);
+  }
 }

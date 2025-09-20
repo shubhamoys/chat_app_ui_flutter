@@ -183,16 +183,25 @@ class WebSocketService {
 
     _socket!.on(ApiRoutes.wsFriendRequest, (data) {
       final eventData = data != null ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+      eventData['type'] = 'friend_request'; // Add event type for handler
+      _friendStatusChangeController.add(eventData);
+    });
+
+    _socket!.on(ApiRoutes.wsFriendRequestAccepted, (data) {
+      final eventData = data != null ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+      eventData['type'] = 'friend_request_accepted'; // Add event type for handler
       _friendStatusChangeController.add(eventData);
     });
 
     _socket!.on(ApiRoutes.wsUserOnline, (data) {
       final eventData = data != null ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+      eventData['type'] = 'user_online'; // Add event type for handler
       _friendStatusChangeController.add(eventData);
     });
 
     _socket!.on(ApiRoutes.wsUserOffline, (data) {
       final eventData = data != null ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+      eventData['type'] = 'user_offline'; // Add event type for handler
       _friendStatusChangeController.add(eventData);
     });
 

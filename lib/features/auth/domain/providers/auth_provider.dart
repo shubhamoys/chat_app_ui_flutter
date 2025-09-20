@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:dio/dio.dart';
 
 import '../../data/models/login_dto.dart';
 import '../../data/models/register_dto.dart';
@@ -9,6 +10,8 @@ import '../../../../core/services/api_client.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/websocket_service.dart';
 import '../../../../core/services/notification_service.dart';
+import '../../../../core/utils/error_handler.dart';
+import '../../../friends/domain/providers/friends_provider.dart';
 
 part 'auth_provider.g.dart';
 
@@ -133,11 +136,22 @@ class AuthNotifier extends _$AuthNotifier {
             );
             return true;
           } else {
-            throw Exception('Invalid registration response: missing user data');
+            // Invalid response format
+            await _notificationService.showError('Registration failed. Please try again.');
+            state = const AuthState(
+              status: AuthStatus.error,
+              error: 'Invalid registration response',
+            );
+            return false;
           }
         } catch (e) {
           print('[Auth] Register parsing error: $e');
-          throw Exception('Failed to parse registration response: $e');
+          await _notificationService.showError('Registration failed. Please try again.');
+          state = const AuthState(
+            status: AuthStatus.error,
+            error: 'Failed to process registration',
+          );
+          return false;
         }
       } else {
         await _notificationService.showError(response.message);
@@ -147,8 +161,16 @@ class AuthNotifier extends _$AuthNotifier {
         );
         return false;
       }
+    } on DioException catch (e) {
+      final errorMessage = ErrorHandler.getDioErrorMessage(e);
+      await _notificationService.showError(errorMessage);
+      state = AuthState(
+        status: AuthStatus.error,
+        error: errorMessage,
+      );
+      return false;
     } catch (e) {
-      final errorMessage = 'Registration failed: $e';
+      final errorMessage = ErrorHandler.getErrorMessage(e);
       await _notificationService.showError(errorMessage);
       state = AuthState(
         status: AuthStatus.error,
@@ -203,14 +225,31 @@ class AuthNotifier extends _$AuthNotifier {
                   .showSuccess('Email verified! Welcome, ${user.name}!');
               return true;
             } else {
-              throw Exception('Invalid verification response: missing token');
+              // Missing token
+              await _notificationService.showError('Email verification failed. Please try again.');
+              state = const AuthState(
+                status: AuthStatus.error,
+                error: 'Invalid verification response',
+              );
+              return false;
             }
           } else {
-            throw Exception('Invalid verification response: missing user data');
+            // Missing user data
+            await _notificationService.showError('Email verification failed. Please try again.');
+            state = const AuthState(
+              status: AuthStatus.error,
+              error: 'Invalid verification response',
+            );
+            return false;
           }
         } catch (e) {
           print('[Auth] Email verification parsing error: $e');
-          throw Exception('Failed to parse verification response: $e');
+          await _notificationService.showError('Email verification failed. Please try again.');
+          state = const AuthState(
+            status: AuthStatus.error,
+            error: 'Failed to process verification',
+          );
+          return false;
         }
       } else {
         await _notificationService.showError(response.message);
@@ -220,8 +259,16 @@ class AuthNotifier extends _$AuthNotifier {
         );
         return false;
       }
+    } on DioException catch (e) {
+      final errorMessage = ErrorHandler.getDioErrorMessage(e);
+      await _notificationService.showError(errorMessage);
+      state = AuthState(
+        status: AuthStatus.error,
+        error: errorMessage,
+      );
+      return false;
     } catch (e) {
-      final errorMessage = 'Email verification failed: $e';
+      final errorMessage = ErrorHandler.getErrorMessage(e);
       await _notificationService.showError(errorMessage);
       state = AuthState(
         status: AuthStatus.error,
@@ -272,12 +319,22 @@ class AuthNotifier extends _$AuthNotifier {
                 .showSuccess('Welcome back, ${user.name}!');
             return true;
           } else {
-            throw Exception(
-                'Invalid login response: missing token or user data');
+            // Missing token or user data
+            await _notificationService.showError('Login failed. Please try again.');
+            state = const AuthState(
+              status: AuthStatus.error,
+              error: 'Invalid login response',
+            );
+            return false;
           }
         } catch (e) {
           print('[Auth] Login parsing error: $e');
-          throw Exception('Failed to parse login response: $e');
+          await _notificationService.showError('Login failed. Please try again.');
+          state = const AuthState(
+            status: AuthStatus.error,
+            error: 'Failed to process login',
+          );
+          return false;
         }
       } else {
         await _notificationService.showError(response.message);
@@ -287,8 +344,16 @@ class AuthNotifier extends _$AuthNotifier {
         );
         return false;
       }
+    } on DioException catch (e) {
+      final errorMessage = ErrorHandler.getDioErrorMessage(e);
+      await _notificationService.showError(errorMessage);
+      state = AuthState(
+        status: AuthStatus.error,
+        error: errorMessage,
+      );
+      return false;
     } catch (e) {
-      final errorMessage = 'Login failed: $e';
+      final errorMessage = ErrorHandler.getErrorMessage(e);
       await _notificationService.showError(errorMessage);
       state = AuthState(
         status: AuthStatus.error,
@@ -300,12 +365,10 @@ class AuthNotifier extends _$AuthNotifier {
 
   // Logout
   Future<void> logout() async {
-    try {
-      // Call logout API (optional - JWT will expire anyway)
-      await _apiService.safeApiCall(() => _apiService.client.logout());
-    } catch (e) {
-      print('[Auth] Logout API call failed: $e');
-    }
+    // Note: We don't call the logout API endpoint because:
+    // 1. JWT tokens are stateless and will expire naturally
+    // 2. We want logout to work even when the server is down
+    // 3. Client-side cleanup is sufficient for security
 
     // Disconnect WebSocket
     _webSocketService.disconnect();
@@ -313,6 +376,13 @@ class AuthNotifier extends _$AuthNotifier {
     // Clear storage
     await _storageService.logout();
     await _apiService.removeAuthToken();
+
+    // Reset friends provider state
+    try {
+      ref.read(friendsProvider.notifier).reset();
+    } catch (e) {
+      print('[Auth] Error resetting friends provider: $e');
+    }
 
     // Update state
     state = const AuthState(status: AuthStatus.unauthenticated);
@@ -323,6 +393,9 @@ class AuthNotifier extends _$AuthNotifier {
   // Update profile
   Future<bool> updateProfile(UpdateProfileDto updateProfileDto) async {
     if (!state.isAuthenticated) return false;
+
+    // Set loading state
+    state = state.copyWith(status: AuthStatus.loading);
 
     try {
       final response = await _apiService.client.updateProfile(updateProfileDto);
@@ -338,24 +411,37 @@ class AuthNotifier extends _$AuthNotifier {
             // Save to storage
             await _storageService.saveUserData(updatedUser);
 
-            // Update state
-            state = state.copyWith(user: updatedUser);
+            // Update state with success
+            state = state.copyWith(
+              status: AuthStatus.authenticated,
+              user: updatedUser,
+            );
 
             await _notificationService.showSuccess(response.message);
             return true;
           } else {
-            throw Exception('Invalid update response: missing user data');
+            // Reset to authenticated state on error
+            state = state.copyWith(status: AuthStatus.authenticated);
+            await _notificationService.showError('Unable to update profile. Please try again.');
+            return false;
           }
         } catch (e) {
           print('[Auth] Update profile parsing error: $e');
-          throw Exception('Failed to parse update response: $e');
+          // Reset to authenticated state on error
+          state = state.copyWith(status: AuthStatus.authenticated);
+          await _notificationService.showError('Unable to update profile. Please try again.');
+          return false;
         }
       } else {
+        // Reset to authenticated state on error
+        state = state.copyWith(status: AuthStatus.authenticated);
         await _notificationService.showError(response.message);
         return false;
       }
     } catch (e) {
-      final errorMessage = 'Failed to update profile: $e';
+      // Reset to authenticated state on error
+      state = state.copyWith(status: AuthStatus.authenticated);
+      final errorMessage = ErrorHandler.getErrorMessage(e);
       await _notificationService.showError(errorMessage);
       print('[Auth] Update profile error: $e');
       return false;

@@ -16,18 +16,18 @@ enum FriendRequestStatus {
 class FriendRequest {
   @JsonKey(name: '_id')
   final String id;
-  
+
   @JsonKey(name: 'from')
   final dynamic from; // Can be String (ID) or User object when populated
-  
+
   @JsonKey(name: 'to')
   final dynamic to; // Can be String (ID) or User object when populated
-  
+
   final FriendRequestStatus status;
-  
+
   @JsonKey(name: 'createdAt')
   final DateTime? createdAt;
-  
+
   @JsonKey(name: 'updatedAt')
   final DateTime? updatedAt;
 
@@ -40,8 +40,45 @@ class FriendRequest {
     this.updatedAt,
   });
 
-  factory FriendRequest.fromJson(Map<String, dynamic> json) => 
-      _$FriendRequestFromJson(json);
+  factory FriendRequest.fromJson(Map<String, dynamic> json) {
+    // Handle nested timestamp structure from backend
+    DateTime? createdAt;
+    DateTime? updatedAt;
+
+    if (json['timestamp'] != null && json['timestamp'] is Map<String, dynamic>) {
+      final timestamp = json['timestamp'] as Map<String, dynamic>;
+      if (timestamp['createdAt'] != null) {
+        createdAt = DateTime.fromMillisecondsSinceEpoch(timestamp['createdAt'] as int);
+      }
+      if (timestamp['updatedAt'] != null) {
+        updatedAt = DateTime.fromMillisecondsSinceEpoch(timestamp['updatedAt'] as int);
+      }
+    } else {
+      // Fallback to root level timestamps if they exist
+      if (json['createdAt'] != null) {
+        createdAt = json['createdAt'] is int
+            ? DateTime.fromMillisecondsSinceEpoch(json['createdAt'] as int)
+            : DateTime.parse(json['createdAt'] as String);
+      }
+      if (json['updatedAt'] != null) {
+        updatedAt = json['updatedAt'] is int
+            ? DateTime.fromMillisecondsSinceEpoch(json['updatedAt'] as int)
+            : DateTime.parse(json['updatedAt'] as String);
+      }
+    }
+
+    return FriendRequest(
+      id: json['_id'] as String,
+      from: json['from'],
+      to: json['to'],
+      status: FriendRequestStatus.values.firstWhere(
+        (e) => e.toString().split('.').last == json['status'],
+        orElse: () => FriendRequestStatus.pending,
+      ),
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+    );
+  }
   
   Map<String, dynamic> toJson() => _$FriendRequestToJson(this);
 

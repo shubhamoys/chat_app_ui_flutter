@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:dio/dio.dart';
 
 import '../../data/models/send_message_dto.dart';
 import '../../../../shared/models/models.dart';
@@ -8,6 +9,7 @@ import '../../../../core/services/api_client.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/websocket_service.dart';
 import '../../../../core/services/notification_service.dart';
+import '../../../../core/utils/error_handler.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
 
 part 'chat_provider.g.dart';
@@ -161,10 +163,17 @@ class ChatNotifier extends _$ChatNotifier {
           error: response.message,
         );
       }
-    } catch (e) {
+    } on DioException catch (e) {
+      final errorMessage = ErrorHandler.getDioErrorMessage(e);
       state = state.copyWith(
         loadingState: ChatLoadingState.error,
-        error: 'Failed to load conversations: $e',
+        error: errorMessage,
+      );
+    } catch (e) {
+      final errorMessage = ErrorHandler.getErrorMessage(e);
+      state = state.copyWith(
+        loadingState: ChatLoadingState.error,
+        error: errorMessage,
       );
     }
   }
@@ -275,11 +284,20 @@ class ChatNotifier extends _$ChatNotifier {
           return false;
         }
       }
-    } catch (e) {
-      await _notificationService.showError('Failed to send message');
+    } on DioException catch (e) {
+      final errorMessage = ErrorHandler.getDioErrorMessage(e);
+      await _notificationService.showError(errorMessage);
       state = state.copyWith(
         loadingState: ChatLoadingState.error,
-        error: 'Failed to send message: $e',
+        error: errorMessage,
+      );
+      return false;
+    } catch (e) {
+      final errorMessage = ErrorHandler.getErrorMessage(e);
+      await _notificationService.showError(errorMessage);
+      state = state.copyWith(
+        loadingState: ChatLoadingState.error,
+        error: errorMessage,
       );
       return false;
     }

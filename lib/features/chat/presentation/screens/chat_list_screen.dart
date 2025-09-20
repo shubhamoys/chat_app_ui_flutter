@@ -14,7 +14,6 @@ class ChatListScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Chats'),
-        centerTitle: true,
         actions: [
           IconButton(
             onPressed: () {

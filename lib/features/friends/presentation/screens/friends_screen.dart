@@ -4,6 +4,7 @@ import 'package:pull_to_refresh/pull_to_refresh.dart';
 
 import '../../domain/providers/friends_provider.dart';
 import 'search_friends_screen.dart';
+import 'friend_requests_screen.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../shared/models/models.dart';
 
@@ -15,16 +16,36 @@ class FriendsScreen extends ConsumerStatefulWidget {
 }
 
 class _FriendsScreenState extends ConsumerState<FriendsScreen> {
-  final RefreshController _refreshController = RefreshController(initialRefresh: false);
+  final RefreshController _refreshController =
+      RefreshController(initialRefresh: false);
+  final TextEditingController _searchController = TextEditingController();
+  bool _initialized = false;
+  bool _isSearching = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Initialize friends once when screen is first created
+    Future.microtask(() {
+      if (!_initialized) {
+        _initialized = true;
+        ref.read(friendsProvider.notifier).initializeFriends();
+      }
+    });
+  }
 
   @override
   void dispose() {
     _refreshController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
   void _onRefresh() async {
-    await ref.read(friendsProvider.notifier).refreshFriends();
+    final search = _searchController.text.trim().isEmpty
+        ? null
+        : _searchController.text.trim();
+    await ref.read(friendsProvider.notifier).loadFriends(refresh: true, search: search);
     _refreshController.refreshCompleted();
   }
 
@@ -33,37 +54,62 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     _refreshController.loadComplete();
   }
 
+  void _onSearchChanged(String query) {
+    if (query.trim().isEmpty) {
+      // Clear search and reload all friends
+      ref.read(friendsProvider.notifier).loadFriends(refresh: true);
+    } else {
+      // Debounce the search to avoid too many API calls
+      Future.delayed(const Duration(milliseconds: 300), () {
+        if (_searchController.text.trim() == query.trim()) {
+          ref.read(friendsProvider.notifier).loadFriends(
+            refresh: true,
+            search: query.trim(),
+          );
+        }
+      });
+    }
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _isSearching = !_isSearching;
+      if (!_isSearching) {
+        // Clear search when closing
+        _searchController.clear();
+        ref.read(friendsProvider.notifier).loadFriends(refresh: true);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final friendsState = ref.watch(friendsProvider);
-
-    // Initialize friends when the screen is first built
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (friendsState.loadingState == FriendsLoadingState.idle &&
-          friendsState.friends.isEmpty) {
-        ref.read(friendsProvider.notifier).initializeFriends();
-      }
-    });
+    final pendingRequestsCount = friendsState.receivedRequests.where((r) => r.isPending).length;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Friends'),
-        centerTitle: true,
         actions: [
           IconButton(
-            onPressed: () {
-              // TODO: Implement local search functionality
-            },
-            icon: const Icon(Icons.search),
-            tooltip: 'Search Friends',
+            onPressed: _toggleSearch,
+            icon: Icon(_isSearching ? Icons.close : Icons.search),
+            tooltip: _isSearching ? 'Close Search' : 'Search Friends',
           ),
           IconButton(
             onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => const SearchFriendsScreen(),
-                ),
-              );
+              context.pushSliding(const FriendRequestsScreen());
+            },
+            icon: Badge(
+              label: Text(pendingRequestsCount.toString()),
+              isLabelVisible: pendingRequestsCount > 0,
+              child: const Icon(Icons.group_add),
+            ),
+            tooltip: 'Friend Requests',
+          ),
+          IconButton(
+            onPressed: () {
+              context.pushSliding(const SearchFriendsScreen());
             },
             icon: const Icon(Icons.person_add),
             tooltip: 'Add Friend',
@@ -76,7 +122,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
 
   Widget _buildBody(BuildContext context, FriendsState friendsState) {
     // Show loading indicator on initial load
-    if (friendsState.loadingState == FriendsLoadingState.loading && friendsState.friends.isEmpty) {
+    if (friendsState.loadingState == FriendsLoadingState.loading &&
+        friendsState.friends.isEmpty) {
       return const LoadingIndicator(
         type: LoadingIndicatorType.circular,
         size: LoadingIndicatorSize.large,
@@ -85,17 +132,38 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     }
 
     // Show error state
-    if (friendsState.loadingState == FriendsLoadingState.error && friendsState.friends.isEmpty) {
+    if (friendsState.loadingState == FriendsLoadingState.error &&
+        friendsState.friends.isEmpty) {
       return _buildErrorState(context, friendsState.error);
     }
 
-    // Show empty state
-    if (friendsState.isEmpty) {
+    // Show empty state (only if not searching)
+    if (friendsState.isEmpty && !_isSearching) {
       return _buildEmptyState(context);
     }
 
-    // Show friends list
-    return _buildFriendsList(context, friendsState);
+    // Show friends list with optional search field
+    return Column(
+      children: [
+        // Search field (visible when searching)
+        if (_isSearching)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 8.0),
+            child: AppSearchField(
+              controller: _searchController,
+              hintText: 'Search friends by name or username...',
+              onSearchChanged: _onSearchChanged,
+              autofocus: true,
+            ),
+          ),
+        // Friends list
+        Expanded(
+          child: friendsState.isEmpty && _isSearching
+              ? _buildNoSearchResultsState(context)
+              : _buildFriendsList(context, friendsState),
+        ),
+      ],
+    );
   }
 
   Widget _buildErrorState(BuildContext context, String? error) {
@@ -186,6 +254,41 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     );
   }
 
+  Widget _buildNoSearchResultsState(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.search_off,
+              size: 64,
+              color: theme.colorScheme.onSurface.withOpacity(0.6),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'No friends found',
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: theme.colorScheme.onSurface.withOpacity(0.7),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Try searching with a different name or username',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurface.withOpacity(0.6),
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildFriendsList(BuildContext context, FriendsState friendsState) {
     return SmartRefresher(
       controller: _refreshController,
@@ -251,7 +354,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
               value: 'remove',
               child: ListTile(
                 leading: Icon(Icons.person_remove, color: Colors.red),
-                title: Text('Remove Friend', style: TextStyle(color: Colors.red)),
+                title:
+                    Text('Remove Friend', style: TextStyle(color: Colors.red)),
                 contentPadding: EdgeInsets.zero,
               ),
             ),

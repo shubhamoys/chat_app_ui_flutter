@@ -13,6 +13,7 @@ GetFriendsQueryDto _$GetFriendsQueryDtoFromJson(Map<String, dynamic> json) =>
       page: (json['page'] as num?)?.toInt(),
       fields: json['fields'] as String?,
       populate: json['populate'] as String?,
+      search: json['search'] as String?,
     );
 
 Map<String, dynamic> _$GetFriendsQueryDtoToJson(GetFriendsQueryDto instance) =>
@@ -22,4 +23,5 @@ Map<String, dynamic> _$GetFriendsQueryDtoToJson(GetFriendsQueryDto instance) =>
       'page': instance.page,
       'fields': instance.fields,
       'populate': instance.populate,
+      'search': instance.search,
     };
