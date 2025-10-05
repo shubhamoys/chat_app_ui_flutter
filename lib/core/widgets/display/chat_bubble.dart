@@ -253,7 +253,7 @@ class ChatBubble extends StatelessWidget {
 
   Widget _buildMessageStatus(BuildContext context, Color color) {
     // Since the Message model only has isRead, we'll show read/unread status
-    if (message.isRead) {
+    if (message.isRead!) {
       return Icon(
         Icons.done_all,
         size: 14,

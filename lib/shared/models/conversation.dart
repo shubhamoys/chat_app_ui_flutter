@@ -66,9 +66,15 @@ class Conversation {
 
   Message? get lastMessageObject {
     if (lastMessage is Map<String, dynamic>) {
-      return Message.fromJson(lastMessage);
+      final msg = Message.fromJson(lastMessage);
+      // Set conversationId if not present in the message
+      return msg.conversationId == null ? msg.withConversationId(id) : msg;
     }
-    if (lastMessage is Message) return lastMessage;
+    if (lastMessage is Message) {
+      final msg = lastMessage as Message;
+      // Set conversationId if not present in the message
+      return msg.conversationId == null ? msg.withConversationId(id) : msg;
+    }
     return null;
   }
 
@@ -76,6 +82,24 @@ class Conversation {
     final msg = lastMessageObject;
     if (msg != null) return msg.content;
     return 'No messages yet';
+  }
+
+  // Get last message with sender prefix (e.g., "You: message" or "Name: message")
+  String getLastMessagePreview(String currentUserId) {
+    final msg = lastMessageObject;
+    if (msg == null) return 'No messages yet';
+
+    // Check if message is from current user
+    final isSentByCurrentUser = msg.fromUserId == currentUserId;
+
+    if (isSentByCurrentUser) {
+      return 'You: ${msg.content}';
+    } else {
+      // Message from other user - show their name
+      final otherUser = getOtherParticipant(currentUserId);
+      final senderName = otherUser?.name ?? 'Unknown';
+      return '$senderName: ${msg.content}';
+    }
   }
 
   DateTime? get lastMessageTime {

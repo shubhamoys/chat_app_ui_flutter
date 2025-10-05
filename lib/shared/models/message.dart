@@ -31,30 +31,30 @@ class MessageTimestamp {
 @JsonSerializable()
 class Message {
   @JsonKey(name: '_id')
-  final String id;
-  
+  final String? id; // Nullable - some responses may not include ID
+
   @JsonKey(name: 'from')
-  final dynamic from; // Can be String (ID) or User object when populated
-  
+  final dynamic from; // Can be String (ID), User object when populated, or null
+
   @JsonKey(name: 'conversationId')
-  final String conversationId;
-  
+  final String? conversationId; // Nullable - not always included in API response
+
   final String content;
-  
+
   @JsonKey(name: 'isRead')
-  final bool isRead;
-  
+  final bool? isRead; // Nullable - not always included in API response
+
   @JsonKey(name: 'readAt')
   final DateTime? readAt;
-  
+
   final MessageTimestamp timestamp;
 
   const Message({
-    required this.id,
-    required this.from,
-    required this.conversationId,
+    this.id, // Optional
+    this.from, // Optional - can be null in some responses
+    this.conversationId,
     required this.content,
-    required this.isRead,
+    this.isRead,
     this.readAt,
     required this.timestamp,
   });
@@ -65,15 +65,21 @@ class Message {
 
   // Helper getters
   String get fromUserId {
+    if (from == null) return '';
     if (from is String) return from;
-    if (from is Map<String, dynamic>) return from['_id'] ?? from['id'];
+    if (from is Map<String, dynamic>) return from['_id'] ?? from['id'] ?? '';
     if (from is User) return from.id;
     return '';
   }
 
   User? get fromUser {
+    if (from == null) return null;
     if (from is Map<String, dynamic>) {
-      return User.fromJson(from);
+      try {
+        return User.fromJson(from);
+      } catch (e) {
+        return null;
+      }
     }
     if (from is User) return from;
     return null;
@@ -114,14 +120,22 @@ class Message {
     );
   }
 
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is Message && other.id == id;
+  // Helper to set conversation ID if not present
+  Message withConversationId(String conversationId) {
+    return copyWith(conversationId: conversationId);
   }
 
   @override
-  int get hashCode => id.hashCode;
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! Message) return false;
+    // Compare by ID if both have it, otherwise compare by content and timestamp
+    if (id != null && other.id != null) return other.id == id;
+    return other.content == content && other.timestamp.createdAt == timestamp.createdAt;
+  }
+
+  @override
+  int get hashCode => id?.hashCode ?? Object.hash(content, timestamp.createdAt);
 
   @override
   String toString() {

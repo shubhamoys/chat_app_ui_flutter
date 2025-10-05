@@ -39,15 +39,15 @@ class ApiRoutes {
   static const String getMessageHistory = '$messages';  // GET /messages with pagination
   static const String unreadCount = '$messages/unread-count';  // GET /messages/unread-count
 
-  // WebSocket events
+  // WebSocket events (matching backend API documentation)
   static const String wsConnect = 'connect';
   static const String wsDisconnect = 'disconnect';
-  static const String wsJoinRoom = 'join_room';
-  static const String wsLeaveRoom = 'leave_room';
+  static const String wsJoinRoom = 'join_chat'; // Backend uses 'join_chat' not 'join_room'
+  static const String wsLeaveRoom = 'leave_chat'; // Backend uses 'leave_chat' not 'leave_room'
   static const String wsNewMessage = 'new_message';
-  static const String wsMessageReceived = 'message_received';
-  static const String wsTyping = 'typing';
-  static const String wsStopTyping = 'stop_typing';
+  static const String wsMessageReceived = 'message_sent'; // Backend emits 'message_sent' for delivery confirmation
+  static const String wsTyping = 'typing_start'; // Backend uses 'typing_start' not 'typing'
+  static const String wsStopTyping = 'typing_stop';
   static const String wsUserOnline = 'user_online';
   static const String wsUserOffline = 'user_offline';
   static const String wsFriendRequest = 'friend_request';

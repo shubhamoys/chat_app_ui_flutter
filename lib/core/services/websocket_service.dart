@@ -155,12 +155,17 @@ class WebSocketService {
     });
 
     _socket!.on(ApiRoutes.wsMessageReceived, (data) {
+      print('[WebSocket] 📤 message_sent event received: $data');
       try {
         final messageData = Map<String, dynamic>.from(data);
+        print('[WebSocket] 📤 Parsed message data: $messageData');
         final message = Message.fromJson(messageData);
+        print('[WebSocket] 📤 Message object created: id=${message.id}, convId=${message.conversationId}');
         _messageSentController.add(message);
+        print('[WebSocket] 📤 Added to messageSentController stream');
       } catch (e) {
-        print('[WebSocket] Error parsing sent message: $e');
+        print('[WebSocket] ❌ Error parsing sent message: $e');
+        print('[WebSocket] ❌ Raw data: $data');
       }
     });
 
@@ -256,7 +261,10 @@ class WebSocketService {
       content: content,
     );
 
+    print('[WebSocket] 📨 Sending message: toUserId=$toUserId, content=$content');
+    print('[WebSocket] 📨 Payload: ${messageDto.toJson()}');
     _socket!.emit('send_message', messageDto.toJson());
+    print('[WebSocket] 📨 Message emitted to server');
   }
 
   // Join conversation

@@ -19,11 +19,11 @@ Map<String, dynamic> _$MessageTimestampToJson(MessageTimestamp instance) =>
     };
 
 Message _$MessageFromJson(Map<String, dynamic> json) => Message(
-      id: json['_id'] as String,
+      id: json['_id'] as String?,
       from: json['from'],
-      conversationId: json['conversationId'] as String,
+      conversationId: json['conversationId'] as String?,
       content: json['content'] as String,
-      isRead: json['isRead'] as bool,
+      isRead: json['isRead'] as bool?,
       readAt: json['readAt'] == null
           ? null
           : DateTime.parse(json['readAt'] as String),

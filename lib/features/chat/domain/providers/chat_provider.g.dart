@@ -6,12 +6,11 @@ part of 'chat_provider.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$chatNotifierHash() => r'9b223f6491b155aa5aa1e84d9ade18bf96465ef9';
+String _$chatNotifierHash() => r'35d383d6db2e4c4af7c029b00992839a9ed13701';
 
 /// See also [ChatNotifier].
 @ProviderFor(ChatNotifier)
-final chatNotifierProvider =
-    AutoDisposeNotifierProvider<ChatNotifier, ChatState>.internal(
+final chatNotifierProvider = NotifierProvider<ChatNotifier, ChatState>.internal(
   ChatNotifier.new,
   name: r'chatNotifierProvider',
   debugGetCreateSourceHash:
@@ -20,6 +19,6 @@ final chatNotifierProvider =
   allTransitiveDependencies: null,
 );
 
-typedef _$ChatNotifier = AutoDisposeNotifier<ChatState>;
+typedef _$ChatNotifier = Notifier<ChatState>;
 // ignore_for_file: type=lint
 // ignore_for_file: subtype_of_sealed_class, invalid_use_of_internal_member, invalid_use_of_visible_for_testing_member, deprecated_member_use_from_same_package

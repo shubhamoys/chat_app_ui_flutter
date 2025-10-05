@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -81,12 +82,19 @@ class ApiService {
   late final ApiClient _apiClient;
   String? _authToken;
 
+  // Stream controller for session expiry events
+  final StreamController<void> _sessionExpiredController =
+      StreamController<void>.broadcast();
+
   static ApiService? _instance;
   static ApiService get instance => _instance ??= ApiService._internal();
 
   ApiService._internal() {
     _initializeDio();
   }
+
+  // Public stream for session expiry
+  Stream<void> get sessionExpiredStream => _sessionExpiredController.stream;
 
   void _initializeDio() {
     _dio = Dio(BaseOptions(
@@ -120,6 +128,13 @@ class ApiService {
         handler.next(options);
       },
       onError: (error, handler) {
+        // Check for 401 Unauthorized (token expired/invalid)
+        if (error.response?.statusCode == 401) {
+          print('[API] 🔒 Session expired (401 Unauthorized)');
+          // Emit session expired event
+          _sessionExpiredController.add(null);
+        }
+
         // Handle common errors
         _handleDioError(error);
         handler.next(error);
@@ -220,6 +235,11 @@ class ApiService {
 
   // Helper method to check if user is authenticated
   bool get isAuthenticated => _authToken != null;
+
+  // Dispose (cleanup)
+  void dispose() {
+    _sessionExpiredController.close();
+  }
 }
 
 /// Result wrapper for API calls
